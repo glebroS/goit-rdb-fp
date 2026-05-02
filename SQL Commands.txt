@@ -1,0 +1,106 @@
+-- Фінальний проєкт
+-- Студент: Гліб Потанін
+
+-- ==========================================
+-- ЗАВДАННЯ 1: Створення схеми та підготовка
+-- ==========================================
+CREATE SCHEMA IF NOT EXISTS pandemic;
+USE pandemic;
+
+-- ==========================================
+-- ЗАВДАННЯ 2: Нормалізація (3НФ)
+-- ==========================================
+-- 2.1 Створення таблиці-довідника (Dimension Table) для Entity та Code
+CREATE TABLE IF NOT EXISTS entities (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    entity_name VARCHAR(255) NOT NULL,
+    code VARCHAR(50)
+);
+
+-- 2.2 Заповнення довідника унікальними значеннями
+INSERT INTO entities (entity_name, code)
+SELECT DISTINCT Entity, Code
+FROM infectious_cases;
+
+-- 2.3 Створення нормалізованої таблиці випадків (Fact Table)
+CREATE TABLE IF NOT EXISTS infectious_cases_normalized AS
+SELECT 
+    e.id AS entity_id,
+    ic.Year,
+    ic.Number_yaws,
+    ic.polio_cases,
+    ic.cases_guinea_worm,
+    ic.Number_rabies,
+    ic.Number_malaria,
+    ic.Number_hiv,
+    ic.Number_tuberculosis,
+    ic.Number_smallpox,
+    ic.Number_cholera_cases
+FROM infectious_cases ic
+JOIN entities e ON ic.Entity = e.entity_name AND (ic.Code = e.code OR (ic.Code IS NULL AND e.code IS NULL));
+
+-- 2.4 Запит для перевірки кількості імпортованих записів
+SELECT COUNT(*) AS total_records FROM infectious_cases;
+
+
+-- ==========================================
+-- ЗАВДАННЯ 3: Аналіз даних (Number_rabies)
+-- ==========================================
+SELECT 
+    e.entity_name,
+    e.code,
+    AVG(NULLIF(ic.Number_rabies, '')) AS avg_rabies,
+    MIN(NULLIF(ic.Number_rabies, '')) AS min_rabies,
+    MAX(NULLIF(ic.Number_rabies, '')) AS max_rabies,
+    SUM(NULLIF(ic.Number_rabies, '')) AS sum_rabies
+FROM infectious_cases ic
+JOIN entities e ON ic.Entity = e.entity_name AND (ic.Code = e.code OR (ic.Code IS NULL AND e.code IS NULL))
+WHERE ic.Number_rabies IS NOT NULL AND ic.Number_rabies != ''
+GROUP BY e.id, e.entity_name, e.code
+ORDER BY avg_rabies DESC
+LIMIT 10;
+
+
+-- ==========================================
+-- ЗАВДАННЯ 4: Робота з датами (Різниця в роках)
+-- ==========================================
+SELECT 
+    Year,
+    MAKEDATE(Year, 1) AS start_of_year_date,
+    CURDATE() AS current_date_val,
+    TIMESTAMPDIFF(YEAR, MAKEDATE(Year, 1), CURDATE()) AS years_difference
+FROM infectious_cases
+LIMIT 20; -- Обмеження виводу для скриншоту, щоб не перевантажувати екран
+
+
+-- ==========================================
+-- ЗАВДАННЯ 5: Власна функція для розрахунку років
+-- ==========================================
+DROP FUNCTION IF EXISTS GetYearsDifference;
+
+DELIMITER //
+
+CREATE FUNCTION GetYearsDifference(input_year INT)
+RETURNS INT
+DETERMINISTIC
+BEGIN
+    DECLARE start_date DATE;
+    DECLARE diff INT;
+    
+    -- Конвертуємо рік у дату (1 січня цього року)
+    SET start_date = MAKEDATE(input_year, 1);
+    
+    -- Рахуємо різницю між датою та поточним днем
+    SET diff = TIMESTAMPDIFF(YEAR, start_date, CURDATE());
+    
+    RETURN diff;
+END //
+
+DELIMITER ;
+
+-- Використання функції
+SELECT 
+    Year,
+    GetYearsDifference(Year) AS difference_using_function
+FROM infectious_cases
+LIMIT 20;
